@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDA Timetable Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a practical student tool, calm and quick — the college's own sheet, made personal.
+   IDEA: the printed weekly timetable pinned on the notice board; your copy has only your rows.
+   PICTURE: the week grid itself, cards on a ruled sheet; the original Excel look one tab away.
+   COLOUR and TYPE: Excel header yellow #FFF27A as the one accent on ink and white; Archivo, narrow for the grid.
+   LAYOUT: slim bar, picker column left, the week right; stacks to picker then day list on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ee,#121417);--paper:light-dark(#fff,#1b1e23);--ink:light-dark(#16181d,#eceae4);--mute:light-dark(#646770,#9a9ca3);--line:light-dark(#dedcd3,#2d3138);--hi:#fff27a;--hiInk:#2a2600;--core:light-dark(#1d3fa8,#8fb0ff);--coreBg:light-dark(#e9eeff,#1d2640)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--core);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-weight:650;cursor:pointer;white-space:nowrap}
+.btn.hi{background:var(--hi);color:var(--hiInk);border-color:#d9c832}.btn.ink{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px max(3vw,16px);background:var(--paper);border-bottom:1px solid var(--line)}
+.mark{width:44px;height:44px;border-radius:10px;background:var(--hi);display:grid;place-items:center;flex:none}
+.brand b{display:block;font-size:19px;font-stretch:88%;line-height:1.1}.brand span{font-size:13px;color:var(--mute)}
+.weeks{display:flex;gap:6px;align-items:center;margin-inline-start:auto;flex-wrap:wrap}
+.wk{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap}
+.wk.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.wk .loc{font-size:10px;font-weight:800;margin-inline-start:6px;opacity:.7}
+.sync{font-size:12px;font-weight:650;color:var(--mute);display:inline-flex;align-items:center;gap:6px}.sync::before{content:'';width:8px;height:8px;border-radius:50%;background:#b8b6ad}.sync.live::before{background:#2f9e44}.sync.slow::before,.sync.off::before{background:#e8a33d}
+</style>
+<header>
+  <div class="mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2a2600" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v11M15 10v11M8 3v4M16 3v4"/></svg></div>
+  <div class="brand"><b>BDA Timetable Builder</b><span id="cohort">Your sections, your electives, your week</span></div>
+  <nav class="weeks" id="weeks" aria-label="Weeks"></nav>
+  <span id="sync" class="sync"></span>
+  <label class="btn hi" for="file"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Upload week</label>
+  <input type="file" id="file" accept=".xlsx,.xlsm" multiple hidden>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:0;align-items:start}
+aside{padding:24px max(2vw,16px);border-right:1px solid var(--line);position:sticky;top:0;max-height:100vh;overflow:auto}
+h2{font-size:15px;margin:0 0 10px;font-weight:700}
+.sec{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.sec button{min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-size:22px;font-weight:800;cursor:pointer;font-stretch:90%}
+.sec button.on{background:var(--hi);color:var(--hiInk);border-color:#d9c832}
+.hint{font-size:13px;color:var(--mute);margin:0 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:-12px 0 24px}.chip{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--coreBg);color:var(--core)}
+.elhead{display:flex;justify-content:space-between;align-items:baseline;cursor:pointer;list-style:none;min-height:36px}.elhead::-webkit-details-marker{display:none}.elhead h2::after{content:' ▾';color:var(--mute)}.elbox{margin:0}.elbox>summary{margin-bottom:6px}.elhead span{font-size:13px;color:var(--mute)}
+.el{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;background:var(--paper)}
+.el.on{border-color:var(--c);box-shadow:inset 4px 0 0 var(--c)}
+.el label{display:flex;gap:10px;align-items:center;flex:1;cursor:pointer;min-height:40px}
+.el input{width:20px;height:20px;accent-color:var(--c);flex:none}
+.el .n{font-weight:650;font-size:14px;line-height:1.25}.el small{display:block;font-size:12px;color:var(--mute);font-weight:600}
+.tag{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--bg);margin-inline-start:4px}
+.pills{display:flex;gap:4px;flex:none}.pills button{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:none;font-weight:750;cursor:pointer}
+.pills button.on{background:var(--c);color:#fff;border-color:var(--c)}.pills button:disabled{opacity:.35;cursor:default}
+.nosec{font-size:11px;color:var(--mute);flex:none}
+.saved{font-size:12px;color:var(--mute);margin-top:14px}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<main>
+<aside id="side"><h2>Loading…</h2></aside>
+
+<style>
+section.view{padding:24px max(2.5vw,16px) 48px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;margin-bottom:16px}
+.top h1{font-size:clamp(26px,3.2vw,40px);line-height:1.05;margin:0;font-weight:750;font-stretch:85%;text-wrap:balance}
+.top p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-inline-start:auto}
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper)}
+.tabs button{min-height:44px;padding:0 14px;border:0;background:none;cursor:pointer;font-weight:600;font-size:14px}
+.tabs button.on{background:var(--ink);color:var(--paper)}
+.msg{padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:14px;background:light-dark(#fff3cd,#3a3214);border:1px solid light-dark(#f0d77a,#6b5a1d)}
+.msg.err{background:light-dark(#fff0f1,#3a1a1e);border-color:light-dark(#f6c2c8,#6b2a32)}
+.sheetwrap{background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:auto}
+/* week grid */
+table.g{border-collapse:separate;border-spacing:0;width:100%;min-width:640px}
+.g th{font-size:13px;font-weight:700;color:var(--mute);padding:12px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;font-stretch:90%}
+.g td{border-bottom:1px solid var(--line);border-left:1px solid var(--line);vertical-align:top;padding:6px;min-width:140px}
+.g td.d,.g th.d{border-left:0;min-width:96px;width:96px;padding:12px 14px;vertical-align:top}
+.g tr:last-child td{border-bottom:0}
+.g tr.today td{background:light-dark(#fffbe0,#232113)}
+.d b{display:block;font-size:17px;font-stretch:90%}.d span{font-size:13px;color:var(--mute)}
+.d i{display:inline-block;font-style:normal;font-size:11px;font-weight:800;background:var(--hi);color:var(--hiInk);padding:1px 6px;border-radius:5px;margin-top:4px}
+.k{border-radius:9px;padding:8px 10px;margin-bottom:6px;background:var(--cb);border-left:4px solid var(--c);font-stretch:92%}
+.k .cn{font-weight:700;font-size:14px;line-height:1.2;color:var(--c)}
+.k .cc{display:flex;justify-content:space-between;gap:6px;font-size:12px;font-weight:650;margin-top:5px;color:var(--mute);flex-wrap:wrap}
+.k .cc span{white-space:nowrap}
+.k.ev{border-left:0;background:repeating-linear-gradient(135deg,light-dark(#f1f0ea,#23262c) 0 8px,light-dark(#e8e6de,#2a2d33) 8px 16px);font-size:13px;font-weight:650;white-space:pre-line;text-align:center}
+.clash{font-size:11px;font-weight:800;color:light-dark(#b42318,#ff8b80);margin-bottom:4px}
+/* day list on phones */
+.list{display:none}
+.day{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.day.today{border-color:#d9c832;box-shadow:0 0 0 2px var(--hi)}
+.day h3{margin:0 0 10px;font-size:18px;font-stretch:90%}.day h3 span{color:var(--mute);font-weight:500;font-size:14px;margin-inline-start:6px}
+.slot{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.slot .t{font-weight:750;font-size:15px;white-space:nowrap;font-stretch:88%}
+.free{color:var(--mute);font-size:14px}
+@media(max-width:760px){.grid .sheetwrap{display:none}.grid .list{display:block}.acts{margin-inline-start:0}}
+/* original format */
+table.xl{border-collapse:collapse;background:#fff;color:#000;margin:14px;table-layout:fixed}
+.xl td{padding:2px 4px;white-space:pre-wrap;overflow:hidden;line-height:1.25}
+.empty{background:var(--paper);border:2px dashed var(--line);border-radius:16px;padding:56px 24px;text-align:center}
+.empty b{display:block;font-size:22px;margin-bottom:6px}
+.view details{margin-top:18px;font-size:13px;color:var(--mute)}.view details li{margin:3px 0}.view summary{cursor:pointer;min-height:32px}
+body.drag .sheetwrap,body.drag .empty{outline:3px dashed var(--core);outline-offset:4px}
+</style>
+<section class="view" id="view"><div class="empty"><b>Getting this term's timetable ready…</b>Loading the spreadsheet reader.</div></section>
+</main>
+
+<script src="config.js"></script>
+<script>
+/* ===== timetable core: reading the college workbook, filtering, original-format model, Excel export ===== */
+const TT = (() => {
+  // Known spellings/typos -> one canonical code (keys are UPPERCASE with spaces/symbols removed)
+  const ALIAS = { FNETECH: 'FINTECH', FINTEC: 'FINTECH', FINTEK: 'FINTECH', FINTCH: 'FINTECH', BIABAN: 'BUSINT', ALPM: 'SAS',
+    SASPROGRAMING: 'SAS', SASPROGRAMMING: 'SAS', CAPSIM: 'CAPSI', CAPSTONE: 'CAPSI', ELLM: 'ELLM' };
+  const COVER = { __c: 1 };
+  const TIME_RE = /^\d{1,2}\s*[.:]\s*\d{2}\s*-\s*\d{1,2}\s*[.:]\s*\d{2}$/;
+  const ROOM = '(?:[Cc][Rr][ \\t]*-?[ \\t]*\\d+|NAB[ \\t]*LAB[ \\t]*\\d+|[Ll][Aa][Bb][ \\t]*\\d+|[Oo]nline|ONLINE)';
+  // CODE [Sec] [A|B|C] n/N [room] — tolerant of missing/extra spaces and stray brackets
+  const TOK = new RegExp(
+    '([A-Za-z][A-Za-z0-9&]*(?:(?:[ \\t]*&[ \\t]*|[ \\t]+)[A-Za-z0-9&]+)*?)' +
+    '[ \\t]*(?:Sec\\.?[ \\t]*)?(?:\\b([ABC])\\b)?' +
+    '[ \\t]*\\(?[ \\t]*(\\d{1,2}|[A-Z])[ \\t]*\\/[ \\t]*(\\d{1,2})[ \\t]*\\)?' +
+    '[ \\t]*(\\([ \\t]*' + ROOM + '[ \\t]*\\)|' + ROOM + '[ \\t]*\\)?)?', 'g');
+  const SECLINE = /^\s*sec(?:tion)?\.?\s*([ABC])\b/i;
+
+  const keyOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const canonKey = k => ALIAS[k] || k;
+  const isCover = v => v && v.__c;
+  function cellText(v) {
+    if (v == null || isCover(v)) return '';
+    if (v instanceof Date) return v.toISOString();
+    const s = String(v).replace(/ /g, ' ').trim();
+    return /^#(N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NULL!|NUM!)$/i.test(s) ? '' : s;
+  }
+  function lev(a, b) {
+    const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let p = d[0]; d[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; }
+    }
+    return d[b.length];
+  }
+  const cleanName = n => String(n || '').replace(/\([^)]*\b(core|elec\w*|elc\w*|el\w*tives?)\b[^)]*\)/gi, '').replace(/\s+/g, ' ').trim();
+  const words = n => cleanName(n).split(/[\s:,\-]+/).filter(Boolean);
+  const initials = n => words(n).filter(w => /^[A-Z0-9]/.test(w)).map(w => w[0]).join('').toUpperCase();
+  function nameMatches(raw, key, legName) {
+    const nk = keyOf(cleanName(legName));
+    if (key.length >= 3 && nk.startsWith(key)) return true;
+    if (key.length >= 3 && initials(legName).startsWith(key)) return true;
+    const rw = String(raw).trim().split(/\s+/), lw = words(legName);
+    if (rw.length > 1 && rw.length <= lw.length && rw.every((w, i) => lw[i].toUpperCase().startsWith(w.toUpperCase()))) return true;
+    if (key.length >= 6 && lev(key, nk.slice(0, key.length)) <= 2) return true;
+    return false;
+  }
+  function dateInfo(d) {
+    const wd = d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+    return { weekday: wd, short: wd.slice(0, 3), date: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      iso: d.toISOString().slice(0, 10) };
+  }
+  function fromText(t) {
+    if (/^\d{5}(\.\d+)?$/.test(t)) return dateInfo(new Date(Math.round((+t - 25569) * 864e5)));
+    if (/^\d{4}-\d{2}-\d{2}T/.test(t)) return dateInfo(new Date(t));
+    const m = t.match(/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?/i);
+    if (!m) return null;
+    const wd = m[0].replace('.', ''), W = wd[0].toUpperCase() + wd.slice(1).toLowerCase();
+    return { weekday: W, short: W.slice(0, 3), date: t.replace(m[0], '').replace(/^[\s,\-]+/, ''), iso: '' };
+  }
+
+  /* ---------- one line of a cell ---------- */
+  function parseLine(text, known) {
+    const tokens = [], cuts = [];
+    TOK.lastIndex = 0; let m;
+    while ((m = TOK.exec(text))) {
+      let name = m[1].trim(), start = m.index;
+      const w = name.split(/[ \t]+/);
+      if (w.length > 1) {
+        let picked = null;
+        for (let i = 0; i < w.length; i++) { const c = w.slice(i).join(' '); if (known.has(canonKey(keyOf(c)))) { picked = c; break; } }
+        if (!picked && w.length > 2) picked = w.slice(-2).join(' ');
+        if (picked && picked !== name) { start = m.index + m[1].lastIndexOf(picked); name = picked; }
+      }
+      const room = (m[5] || '').replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
+      tokens.push({ raw: text.slice(start, m.index + m[0].length).replace(/\s+/g, ' ').trim(), name,
+        key: canonKey(keyOf(name)), sec: m[2] || '', n: m[3], N: m[4],
+        room: /online/i.test(room) ? 'Online' : room.toUpperCase() });
+      cuts.push([start, m.index + m[0].length]);
+    }
+    let rest = '', p = 0;
+    cuts.forEach(([a, b]) => { rest += text.slice(p, a) + ' '; p = b; });
+    rest += text.slice(p);
+    rest = rest.replace(/[ \t]+/g, ' ').trim();
+    const ev = /[A-Za-z]{2,}/.test(rest) && !/^(\(?\s*(cr\s*\d+|online|nab\s*lab\s*\d+)\s*\)?\s*)+$/i.test(rest) ? rest : '';
+    const sm = !tokens.length && text.match(SECLINE);
+    return { text: text.replace(/[ \t]+/g, ' ').trim(), tokens, ev, evSec: sm ? sm[1].toUpperCase() : '' };
+  }
+  const parseCell = (text, known) => text.split(/\r?\n/).map(s => s.replace(/ /g, ' ')).filter(s => s.trim()).map(s => parseLine(s, known));
+
+  /* ---------- course list printed under the grid ---------- */
+  function parseLegend(rows, L) {
+    const out = []; if (L < 0) return { out, end: L };
+    const h = (rows[L] || []).map(cellText);
+    const find = re => h.findIndex(x => re.test(x));
+    const abbrCols = h.map((x, i) => /^ab+re?v?/i.test(x) ? i : -1).filter(i => i >= 0);
+    const cC = find(/^course$/i), cF = find(/^faculty$/i), cCr = find(/^credits?$/i), cS = find(/^sections?$/i);
+    let end = L;
+    for (let r = L + 1; r < rows.length; r++) {
+      const row = (rows[r] || []).map(cellText);
+      if (row.every(x => !x)) break;
+      if (row.some(x => /^COURSE$/.test(x))) break;
+      end = r;
+      let abbr = ''; for (const i of abbrCols) if (row[i]) { abbr = row[i]; break; }
+      const name = cC >= 0 ? row[cC] || '' : '';
+      if (!name && !abbr) continue;
+      out.push({ row: r, abbr, name, faculty: row[cF] || '', credit: row[cCr] || '', sections: +row[cS] || 0,
+        isCore: /\(\s*core\s*\)/i.test(name) });
+    }
+    return { out, end };
+  }
+
+  function buildCourses(toks, legend) {
+    const L = legend.map(e => ({ ...e, key: e.abbr ? canonKey(keyOf(e.abbr)) : null, used: false }));
+    const raw = {}; toks.forEach(t => { (raw[t.key] = raw[t.key] || {})[t.name] = (raw[t.key][t.name] || 0) + 1; });
+    const remap = {};
+    Object.keys(raw).forEach(k => {
+      if (L.some(e => e.key === k)) { remap[k] = k; return; }
+      let best = null;
+      L.forEach(e => { if (!e.key) return; const mn = Math.min(k.length, e.key.length); const tol = mn >= 6 ? 2 : mn >= 4 ? 1 : 0;
+        const d = lev(k, e.key); if (d <= tol && (!best || d < best.d)) best = { d, k: e.key }; });
+      remap[k] = best ? best.k : k;
+    });
+    const names = {};
+    toks.forEach(t => { t.key = remap[t.key] || t.key; });
+    Object.keys(raw).forEach(k => { const K = remap[k]; Object.entries(raw[k]).forEach(([n, c]) => { (names[K] = names[K] || {})[n] = (names[K][n] || 0) + c; }); });
+    const top = k => Object.entries(names[k] || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || k;
+    const keys = new Set(toks.map(t => t.key)), courses = {}, legendRows = {};
+    keys.forEach(k => {
+      const rn = top(k);
+      const e = L.find(x => x.key === k) || L.find(x => !x.key && !x.used && nameMatches(rn, k, x.name))
+             || L.find(x => !x.used && x.key && !keys.has(x.key) && nameMatches(rn, k, x.name));
+      if (e) { e.used = true; legendRows[k] = e.row; }
+      const secs = [...new Set(toks.filter(t => t.key === k && t.sec).map(t => t.sec))].sort();
+      courses[k] = { key: k, code: (keyOf(rn) === k ? rn : e && e.abbr ? e.abbr : k).replace(/\s*&\s*/g, '&'), name: e ? cleanName(e.name) : rn,
+        faculty: e ? e.faculty : '', credit: e ? e.credit : '', isCore: !!(e && (e.isCore || e.sections >= 3)) || secs.includes('C'),
+        sections: secs, inLegend: !!e };
+    });
+    L.forEach(e => {
+      if (e.used) return;
+      const k = e.key || keyOf(initials(e.name)) || keyOf(e.name);
+      if (!k || courses[k]) return;
+      legendRows[k] = e.row;
+      courses[k] = { key: k, code: e.abbr || initials(e.name), name: cleanName(e.name), faculty: e.faculty, credit: e.credit,
+        isCore: e.isCore || e.sections >= 3, sections: e.sections > 1 ? ['A', 'B', 'C'].slice(0, Math.min(3, e.sections)) : [],
+        inLegend: true, absent: true };
+    });
+    return { courses, legendRows };
+  }
+
+  /* ---------- colours & styles from the workbook ---------- */
+  function themePalette(wb) {
+    const xml = Object.values((wb.model && wb.model.themes) || {})[0] || '';
+    const get = n => { const m = xml.match(new RegExp('<a:' + n + '>[\\s\\S]*?(?:srgbClr val|lastClr)="([0-9A-Fa-f]{6})"')); return m ? m[1] : null; };
+    const def = ['FFFFFF', '000000', 'E8E8E8', '0E2841', '156082', 'E97132', '196B24', '0F9ED5', 'A02B93', '4EA72E'];
+    return ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map((n, i) => get(n) || def[i]);
+  }
+  const INDEXED = { 8: '000000', 9: 'FFFFFF', 10: 'FF0000', 13: 'FFFF00', 22: 'C0C0C0', 64: null };
+  function color(c, pal) {
+    if (!c) return null;
+    let hex = null;
+    if (c.argb) hex = c.argb.slice(-6);
+    else if (c.theme != null) hex = pal[c.theme] || null;
+    else if (c.indexed != null) hex = INDEXED[c.indexed] || null;
+    if (!hex) return null;
+    if (c.tint) {
+      const t = c.tint;
+      hex = [0, 2, 4].map(i => { let v = parseInt(hex.slice(i, i + 2), 16); v = t < 0 ? v * (1 + t) : v + (255 - v) * t; return Math.round(v).toString(16).padStart(2, '0'); }).join('');
+    }
+    return '#' + hex.toUpperCase();
+  }
+  function styleOf(cell, pal) {
+    const s = cell.style || {}, f = s.font || {}, a = s.alignment || {}, b = s.border || {};
+    const fill = s.fill && s.fill.type === 'pattern' && s.fill.pattern === 'solid' ? color(s.fill.fgColor, pal) : null;
+    const bd = {}; ['top', 'right', 'bottom', 'left'].forEach(k => { if (b[k] && b[k].style) bd[k[0]] = [b[k].style, color(b[k].color, pal) || '#000000']; });
+    return { fill, b: !!f.bold, i: !!f.italic, sz: f.size || 11, fn: f.name || 'Calibri', fc: color(f.color, pal),
+      h: a.horizontal || '', v: a.vertical || 'bottom', wr: !!a.wrapText, bd };
+  }
+
+  /* ---------- whole workbook ---------- */
+  function readSheet(ws) {
+    const R = ws.rowCount, C = ws.columnCount, rows = [];
+    for (let r = 1; r <= R; r++) {
+      const row = [];
+      for (let c = 1; c <= C; c++) {
+        const cell = ws.getCell(r, c);
+        if (cell.isMerged && cell.master.address !== cell.address) { row.push(COVER); continue; }
+        let v = cell.value;
+        if (v && typeof v === 'object' && !(v instanceof Date)) {
+          if (v.richText) v = v.richText.map(t => t.text).join('');
+          else if ('result' in v) v = v.result && typeof v.result === 'object' && v.result.error ? '' : v.result;
+          else if (v.error) v = '';
+          else if (v.text != null) v = v.text;
+          else v = '';
+        }
+        row.push(v == null ? '' : v);
+      }
+      rows.push(row);
+    }
+    const merges = (ws.model.merges || []).map(s => {
+      const [a, b] = s.split(':'), d = x => { const m = x.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return { r: +m[2] - 1, c: c - 1 }; };
+      return { s: d(a), e: d(b || a) };
+    });
+    return { rows, merges };
+  }
+
+  function parseWorkbook(wb, fname) {
+    const weeks = [];
+    const pal = themePalette(wb);
+    wb.worksheets.forEach(ws => {
+      if (ws.state && ws.state !== 'visible') return;
+      const { rows, merges } = readSheet(ws);
+      const spanEnd = {};
+      merges.forEach(m => { if (m.e.c > m.s.c) spanEnd[m.s.r + ',' + m.s.c] = m.e.c; });
+      let hr = -1;
+      for (let r = 0; r < Math.min(rows.length, 40); r++) if (rows[r].filter(v => TIME_RE.test(cellText(v))).length >= 3) { hr = r; break; }
+      if (hr < 0) return;
+      const slots = []; rows[hr].forEach((v, c) => { const t = cellText(v); if (TIME_RE.test(t)) slots.push({ c, label: t.replace(/\s+/g, '') }); });
+      let title = '', cohort = '', titleAt = null;
+      for (let r = 0; r <= hr && !title; r++) rows[r].forEach((v, c) => { const t = cellText(v); if (!title && /week\s*\d+/i.test(t)) { title = t; titleAt = { r, c }; } });
+      if (titleAt) cohort = rows[titleAt.r].map(cellText).find(x => x && x !== title && !/schedule|select|week/i.test(x)) || '';
+      if (!title) title = /week\s*\d/i.test(ws.name) ? ws.name : String(fname).replace(/\.\w+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/_/g, ' ');
+      let L = -1;
+      for (let r = hr + 1; r < rows.length; r++) {
+        const row = rows[r].map(cellText);
+        if (row.some(x => /^course$/i.test(x)) && row.some(x => /^(sections?|faculty|credits?)$/i.test(x))) { L = r; break; }
+      }
+      const { out: legend, end: legEnd } = parseLegend(rows, L);
+      const known = new Set(Object.keys(ALIAS).concat(Object.values(ALIAS)));
+      legend.forEach(e => { if (e.abbr) known.add(canonKey(keyOf(e.abbr))); });
+      const end = L < 0 ? rows.length : L, firstC = slots[0].c, days = [], dayRows = [];
+      let dayCol = -1;
+      for (let r = hr + 1; r < end; r++) {
+        const row = rows[r];
+        let dv = '';
+        for (let c = 0; c < firstC; c++) { const v = row[c]; if (cellText(v)) { dv = v; if (dayCol < 0) dayCol = c; } }
+        const cells = slots.map(s => {
+          const v = row[s.c];
+          if (isCover(v)) return { covered: true, lines: [] };
+          const t = cellText(v);
+          const e = spanEnd[r + ',' + s.c];
+          return { lines: t ? parseCell(t, known) : [], span: e ? slots.filter(x => x.c >= s.c && x.c <= e).length : 1 };
+        });
+        const has = cells.some(c => c.lines.length);
+        let info = null;
+        if (dv instanceof Date) info = dateInfo(dv);
+        else if (typeof dv === 'number' && dv > 20000 && dv < 90000) info = dateInfo(new Date(Math.round((dv - 25569) * 864e5)));
+        else { const t = cellText(dv); if (t) info = fromText(t); }
+        if (info) { days.push({ ...info, rows: [dayRows.length] }); dayRows.push({ r, cells }); }
+        else if (has && days.length) { days[days.length - 1].rows.push(dayRows.length); dayRows.push({ r, cells }); }
+      }
+      if (!days.length) return;
+      const toks = []; dayRows.forEach(d => d.cells.forEach(c => c.lines.forEach(l => toks.push(...l.tokens))));
+      const { courses, legendRows } = buildCourses(toks, legend);
+      // snapshot of the original look: rows from the top to the end of the course list
+      const lastRow = Math.max(legEnd, dayRows[dayRows.length - 1].r);
+      const lastCol = slots[slots.length - 1].c;
+
+      const cols = [];
+      for (let c = 0; c <= lastCol; c++) {
+        const col = ws.getColumn(c + 1);
+        cols.push({ c, w: Math.round((col.width || 8.43) * 7 + 5), hidden: !!col.hidden });
+      }
+      const look = { cols, rows: [], merges: merges.filter(m => m.s.r <= lastRow && m.s.c <= lastCol) };
+      for (let r = 0; r <= lastRow; r++) {
+        const wr = ws.getRow(r + 1);
+        look.rows.push({ r, h: Math.round((wr.height || 15) * 4 / 3), hidden: !!wr.hidden,
+          cells: cols.map(({ c }) => ({ t: isCover(rows[r][c]) ? null : (rows[r][c] instanceof Date ? '' : cellText(rows[r][c])), d: rows[r][c] instanceof Date ? rows[r][c].toISOString() : null,
+            nf: ws.getCell(r + 1, c + 1).numFmt || '', s: styleOf(ws.getCell(r + 1, c + 1), pal) })) });
+      }
+      const id = title + '|' + (days[0].iso || days[0].date);
+      weeks.push({ id, title, cohort, start: days[0].iso || '', slots: slots.map(s => s.label), slotCols: slots.map(s => s.c),
+        days, dayRows, courses, legendRows, legHeader: L, legEnd, titleAt, look, sheet: ws.name, fname, startCol: dayCol < 0 ? 0 : dayCol });
+    });
+    return weeks;
+  }
+
+  /* ---------- selection ---------- */
+  function allCourses(weeks) {
+    const all = {};
+    weeks.forEach(w => Object.values(w.courses).forEach(c => {
+      const a = all[c.key];
+      if (!a || (a.absent && !c.absent)) { all[c.key] = { ...c, sections: [...new Set([...(a ? a.sections : []), ...c.sections])].sort(), isCore: c.isCore || !!(a && a.isCore) }; return; }
+      a.sections = [...new Set([...a.sections, ...c.sections])].sort();
+      a.isCore = a.isCore || c.isCore;
+      if (!a.inLegend && c.inLegend) Object.assign(a, { name: c.name, faculty: c.faculty, credit: c.credit, inLegend: true });
+    }));
+    const seen = {};
+    Object.values(all).sort((a, b) => (a.absent - b.absent)).forEach(c => {
+      const n = c.name.toLowerCase();
+      if (seen[n] && c.absent) delete all[c.key]; else seen[n] = c.key;
+    });
+    return all;
+  }
+  function visibleTok(t, all, sel) {
+    const c = all[t.key]; if (!c) return false;
+    if (c.isCore) return !t.sec || t.sec === sel.core;
+    if (!(c.key in sel.el)) return false;
+    const s = sel.el[c.key];
+    return !t.sec || !s || t.sec === s;
+  }
+  // a line's text in the personal copy ('' = drop it)
+  function lineOut(l, all, sel) {
+    if (l.tokens.length) {
+      const vis = l.tokens.filter(t => visibleTok(t, all, sel));
+      if (!vis.length) return '';
+      return vis.length === l.tokens.length ? l.text : vis.map(t => t.raw).join(' ');
+    }
+    if (l.evSec && l.evSec !== sel.core) return '';
+    return l.ev ? l.text : '';
+  }
+  const cellOut = (c, all, sel) => c.lines.map(l => lineOut(l, all, sel)).filter(Boolean).join('\n');
+  function wantedKeys(w, all, sel) {
+    return new Set(Object.keys(w.legendRows).filter(k => all[k] && (all[k].isCore || k in sel.el)));
+  }
+
+  /* ---------- original-format model (screen view + JPG) ---------- */
+  function sheetModel(w, all, sel) {
+    const L = w.look, out = {};
+    w.dayRows.forEach(dr => dr.cells.forEach((c, i) => { if (!c.covered) out[dr.r + ',' + w.slotCols[i]] = cellOut(c, all, sel); }));
+    const want = wantedKeys(w, all, sel), legKeep = new Set([...want].map(k => w.legendRows[k]));
+    const usedCol = new Set(Object.entries(out).filter(([, v]) => v).map(([k]) => +k.split(',')[1]));
+    const cols = L.cols.filter(c => c.c >= w.startCol && (!c.hidden || usedCol.has(c.c)));
+    const colIdx = new Map(cols.map((c, i) => [c.c, i]));
+    const rows = [];
+    L.rows.forEach(lr => {
+      if (lr.hidden) return;
+      if (w.legHeader >= 0 && lr.r > w.legHeader && lr.r <= w.legEnd && !legKeep.has(lr.r)) return;
+      const cells = []; let hNeed = 0;
+      cols.forEach(col => {
+        const c = col.c, src = lr.cells[c];
+        if (src.t === null) return; // covered by a merge
+        let t = src.t;
+        const k = lr.r + ',' + c;
+        if (k in out) t = out[k];
+        else if (src.d) { const d = new Date(src.d); t = /ddd/.test(src.nf) ? d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' }).replace(',', '') : d.toLocaleDateString('en-GB', { timeZone: 'UTC' }); }
+        else if (w.titleAt && lr.r === w.titleAt.r && c === w.titleAt.c) t = w.title;
+        const m = L.merges.find(m => m.s.r === lr.r && m.s.c === c);
+        let cs = 1; if (m) cs = cols.filter(x => x.c >= m.s.c && x.c <= m.e.c).length || 1;
+        cells.push({ x: colIdx.get(c), cs, t, s: src.s });
+        hNeed = Math.max(hNeed, t ? t.split('\n').length : 0);
+      });
+      rows.push({ h: Math.max(lr.h, hNeed * 18 + 10), cells });
+    });
+    return { widths: cols.map(c => c.w), rows };
+  }
+
+  /* ---------- Excel export: the college's own file, trimmed to your classes ---------- */
+  async function exportXlsx(ExcelJS, buf, w, all, sel) {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.getWorksheet(w.sheet) || wb.worksheets[0];
+    const lastCol = w.slotCols[w.slotCols.length - 1] + 1, lastRow = Math.max(w.legEnd, w.dayRows[w.dayRows.length - 1].r) + 1;
+    w.dayRows.forEach(dr => dr.cells.forEach((c, i) => {
+      if (c.covered) return;
+      const cell = ws.getCell(dr.r + 1, w.slotCols[i] + 1);
+      const t = cellOut(c, all, sel);
+      cell.value = t || null;
+      if (t) ws.getColumn(w.slotCols[i] + 1).hidden = false;
+    }));
+    if (w.titleAt) ws.getCell(w.titleAt.r + 1, w.titleAt.c + 1).value = w.title;
+    (ws.model.merges || []).slice().forEach(s => { const r = +s.match(/\d+/)[0]; if (r > lastRow) ws.unMergeCells(s); });
+    ws.eachRow({ includeEmpty: true }, (row, r) => {
+      row.eachCell({ includeEmpty: true }, (cell, c) => {
+        if (r > lastRow || c > lastCol) { cell.value = null; cell.style = {}; return; }
+        const v = cell.value;
+        if (v && typeof v === 'object' && (v.formula || v.sharedFormula)) {
+          const res = v.result;
+          cell.value = res == null || (typeof res === 'object' && res.error && !(res instanceof Date)) ? null : res;
+        }
+      });
+    });
+    for (let c = lastCol + 1; c <= ws.columnCount; c++) ws.getColumn(c).hidden = true;
+    const want = wantedKeys(w, all, sel), keep = new Set([...want].map(k => w.legendRows[k] + 1));
+    if (w.legHeader >= 0) for (let r = w.legHeader + 2; r <= w.legEnd + 1; r++) ws.getRow(r).hidden = !keep.has(r);
+    try { ws.dataValidations.model = {}; } catch (e) {}
+    try { ws.conditionalFormattings = []; } catch (e) {}
+    ws.name = 'My timetable';
+    return wb.xlsx.writeBuffer();
+  }
+
+  return { parseWorkbook, allCourses, visibleTok, lineOut, cellOut, sheetModel, exportXlsx, keyOf };
+})();
+if (typeof module !== 'undefined') module.exports = TT;
+
+</script>
+<script>
+{
+const LS = 'bdaTimetable.v2';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HUES = [['#0f7b6c', '#e3f4f1', '#5fd4c0', '#13302c'], ['#c2410c', '#fff1e8', '#ff9a66', '#3a2214'], ['#7c3aed', '#f3edff', '#b99bff', '#2a2140'],
+  ['#be185d', '#fde9f2', '#ff8cbc', '#3a1828'], ['#4d7c0f', '#eef6e0', '#a6d65a', '#253014'], ['#0369a1', '#e4f3fc', '#6cc4f5', '#14293a'],
+  ['#a16207', '#fdf4dc', '#f2c35a', '#352a12'], ['#b91c1c', '#fdeaea', '#ff8a8a', '#3a1717']];
+let shared = [], canShare = false, sync = 'connecting';
+const parsedCache = new Map();
+
+let st = { core: 'A', el: {}, wid: null, view: 'mine', files: [] };
+try { const s = JSON.parse(localStorage.getItem(LS)); if (s) st = Object.assign(st, s); } catch (e) {}
+const save = () => { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { note('Could not save on this device (storage full or blocked) — your picks last until you close the page.', 1); } };
+let weeks = [], all = {}, msgs = [], downloads = null, elOpen = false;
+const note = (t, err) => { msgs.push({ t, err }); renderMain(); };
+
+const b64ToBuf = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+const bufToB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+async function readAll() {
+  if (typeof ExcelJS === 'undefined') return;
+  const list = [...st.files.map(f => ({ ...f, key: 'l:' + f.name + ':' + f.b64.length })), ...shared.map(f => ({ ...f, key: 's:' + f.docId + ':' + f.uploadedAt }))];
+  const byId = new Map();
+  for (const f of list) {
+    try {
+      let ws = parsedCache.get(f.key);
+      if (!ws) { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(b64ToBuf(f.b64)); ws = TT.parseWorkbook(wb, f.name); parsedCache.set(f.key, ws); }
+      ws.forEach(w => { w.b64 = f.b64; w.docId = f.docId || null; w.uploadedAt = f.uploadedAt || ''; byId.set(w.id, w); });
+    } catch (e) { msgs.push({ t: f.name + ': could not be read (' + e.message + ').', err: 1 }); }
+  }
+  weeks = [...byId.values()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  all = TT.allCourses(weeks);
+  if (!weeks.some(w => w.id === st.wid)) {
+    const t = todayIso(), cur = weeks.filter(w => w.start && w.start <= t).pop();
+    st.wid = (cur || weeks[0] || {}).id || null;
+  }
+}
+const cur = () => weeks.find(w => w.id === st.wid);
+const sel = () => ({ core: st.core, el: st.el });
+const elColor = () => { const m = {}; Object.values(all).filter(c => !c.isCore).sort((a, b) => a.key.localeCompare(b.key)).forEach((c, i) => m[c.key] = HUES[i % HUES.length]); return m; };
+const dark = () => document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+function vars(c, col) {
+  if (c.isCore) return '--c:var(--core);--cb:var(--coreBg)';
+  const h = col[c.key] || HUES[0]; return dark() ? `--c:${h[2]};--cb:${h[3]}` : `--c:${h[0]};--cb:${h[1]}`;
+}
+
+/* ---------- side panel ---------- */
+function renderSide() {
+  const w = cur(), list = Object.values(all), col = elColor();
+  if (!list.length) { $('#side').innerHTML = '<h2>Your classes</h2><p class="hint">Upload a week to see the subjects.</p>'; return; }
+  const inWeek = new Set(); if (w) w.dayRows.forEach(r => r.cells.forEach(c => c.lines.forEach(l => l.tokens.forEach(t => inWeek.add(t.key)))));
+  const cores = list.filter(c => c.isCore).sort((a, b) => a.name.localeCompare(b.name));
+  const ORDER = ['MLOPS', 'GAIAPP', 'AAIBUS', 'DCIAI', 'WSMA', 'BIGAI'], rank = k => { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  const els = list.filter(c => !c.isCore).sort((a, b) => (rank(a.key) - rank(b.key)) || a.name.localeCompare(b.name));
+  let secs = [...new Set(cores.flatMap(c => c.sections))].sort(); if (!secs.length) secs = ['A', 'B', 'C'];
+  const n = Object.keys(st.el).filter(k => all[k] && !all[k].isCore).length;
+  $('#side').innerHTML = `<h2>Core section</h2>
+    <div class="sec" role="group" aria-label="Core section">${secs.map(s => `<button data-core="${s}" class="${s === st.core ? 'on' : ''}" aria-pressed="${s === st.core}">${s}</button>`).join('')}</div>
+    <p class="hint">Same section for every core subject:</p>
+    <div class="chips">${cores.map(c => `<span class="chip" title="${esc(c.name)}">${esc(c.code)}</span>`).join('')}</div>
+    <details class="elbox" ${n && matchMedia('(max-width:900px)').matches && !elOpen ? '' : 'open'}><summary class="elhead"><h2>Electives</h2><span>${n} picked</span></summary>
+    <p class="hint" style="margin-bottom:12px">Tick only what you attend, then pick its section.</p>
+    ${els.map(c => { const on = c.key in st.el, h = col[c.key];
+      return `<div class="el ${on ? 'on' : ''}" style="--c:${dark() ? h[2] : h[0]}">
+        <label><input type="checkbox" data-k="${esc(c.key)}" ${on ? 'checked' : ''}><span><span class="n">${esc(c.name)}</span>
+        <small>${esc(c.code)}${w && !inWeek.has(c.key) ? '<span class="tag">not this week</span>' : ''}</small></span></label>
+        ${c.sections.length > 1 ? `<div class="pills">${c.sections.map(s => `<button data-s="${esc(c.key)}" data-v="${s}" class="${on && (st.el[c.key] || c.sections[0]) === s ? 'on' : ''}" ${on ? '' : 'disabled'} aria-label="Section ${s}">${s}</button>`).join('')}</div>`
+          : `<span class="nosec">${c.sections.length ? 'Sec ' + c.sections[0] : 'No section'}</span>`}</div>`; }).join('')}</details>
+    <p class="saved">Your section and electives are remembered in this browser; new weeks show up here by themselves.</p>`;
+}
+$('#side').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.core) st.core = b.dataset.core;
+  else if (b.dataset.s) st.el[b.dataset.s] = b.dataset.v;
+  else return;
+  save(); render();
+});
+$('#side').addEventListener('toggle', e => { if (e.target.classList.contains('elbox')) elOpen = e.target.open; }, true);
+$('#side').addEventListener('change', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  if (e.target.checked) { const c = all[k]; st.el[k] = c.sections.length > 1 ? c.sections[0] : (c.sections[0] || ''); } else delete st.el[k];
+  save(); render();
+});
+
+/* ---------- your week ---------- */
+function dayItems(w, d) {
+  const out = w.slots.map(() => []);
+  d.rows.forEach(ri => w.dayRows[ri].cells.forEach((c, i) => {
+    let ev = [];
+    const flush = () => { if (ev.length) { out[i].push({ ev: ev.join('\n') }); ev = []; } };
+    c.lines.forEach(l => {
+      if (l.tokens.length) { flush(); l.tokens.filter(t => TT.visibleTok(t, all, sel())).forEach(t => out[i].push({ t })); }
+      else if (TT.lineOut(l, all, sel())) ev.push(l.text);
+    });
+    flush();
+  }));
+  return out;
+}
+function cards(items, col) {
+  const n = items.filter(x => x.t).length;
+  return (n > 1 ? '<div class="clash">⚠ Clash — ' + n + ' classes</div>' : '') + items.map(x => {
+    if (x.ev) return `<div class="k ev">${esc(x.ev)}</div>`;
+    const t = x.t, c = all[t.key];
+    return `<div class="k" style="${vars(c, col)}"><div class="cn">${esc(c.name)}</div>
+      <div class="cc"><span>${esc(c.code)}${t.sec ? ' · Sec ' + esc(t.sec) : ''} · ${esc(t.n)}/${esc(t.N)}</span>${t.room ? `<span>${esc(t.room)}</span>` : ''}</div></div>`;
+  }).join('');
+}
+function weekBody(w) {
+  const col = elColor(), today = todayIso();
+  const items = w.days.map(d => dayItems(w, d));
+  const show = w.slots.map((_, i) => w.dayRows.some(r => r.cells[i].lines.length));
+  const n = items.flat(2).filter(x => x.t).length;
+  const grid = `<table class="g"><thead><tr><th class="d">Day</th>${w.slots.map((s, i) => show[i] ? `<th>${esc(s)}</th>` : '').join('')}</tr></thead><tbody>
+    ${w.days.map((d, di) => `<tr class="${d.iso === today ? 'today' : ''}"><td class="d"><b>${esc(d.short)}</b><span>${esc(d.date)}</span>${d.iso === today ? '<br><i>Today</i>' : ''}</td>
+      ${w.slots.map((s, i) => show[i] ? `<td>${cards(items[di][i], col)}</td>` : '').join('')}</tr>`).join('')}</tbody></table>`;
+  const list = w.days.map((d, di) => { const s = w.slots.map((t, i) => items[di][i].length ? `<div class="slot"><div class="t">${esc(t)}</div><div>${cards(items[di][i], col)}</div></div>` : '').join('');
+    return `<div class="day ${d.iso === today ? 'today' : ''}"><h3>${esc(d.weekday)}<span>${esc(d.date)}</span></h3>${s || '<div class="free">No classes</div>'}</div>`; }).join('');
+  return { html: `<div class="grid"><div class="sheetwrap">${grid}</div><div class="list">${list}</div></div>`, n };
+}
+
+/* ---------- original format ---------- */
+const BW = { thin: 1, hair: 1, dotted: 1, dashed: 1, medium: 2, mediumDashed: 2, thick: 3, double: 3 };
+const fontCss = s => `${s.i ? 'italic ' : ''}${s.b ? '700 ' : '400 '}${Math.round(s.sz * 4 / 3)}px '${String(s.fn).replace(/'/g, '')}', Calibri, Arial, sans-serif`;
+const alignOf = s => s.h === 'centerContinuous' ? 'center' : (s.h === 'center' || s.h === 'right' ? s.h : 'left');
+const valignOf = s => s.v === 'center' || s.v === 'middle' ? 'middle' : s.v === 'top' ? 'top' : 'bottom';
+// Excel lets unwrapped text run into the next cell only when that cell is empty
+const spill = (r, i) => { const c = r.cells[i]; if (!c.t || c.s.wr || String(c.t).includes('\n')) return false; const n = r.cells[i + 1]; return !n || !n.t; };
+function sheetHtml(m) {
+  return `<table class="xl" style="width:${m.widths.reduce((a, b) => a + b, 0)}px"><colgroup>${m.widths.map(x => `<col style="width:${x}px">`).join('')}</colgroup>
+    ${m.rows.map(r => `<tr style="height:${r.h}px">${r.cells.map((c, ci) => { const s = c.s;
+      const bd = ['top', 'right', 'bottom', 'left'].map(k => s.bd[k[0]] ? `border-${k}:${BW[s.bd[k[0]][0]] || 1}px ${/dot|dash/.test(s.bd[k[0]][0]) ? 'dashed' : 'solid'} ${s.bd[k[0]][1]}` : '').filter(Boolean).join(';');
+      return `<td${c.cs > 1 ? ` colspan="${c.cs}"` : ''} style="font:${fontCss(s)};text-align:${alignOf(s)};vertical-align:${valignOf(s)};${spill(r, ci) ? 'white-space:pre;overflow:visible;' : ''}${s.fill ? 'background:' + s.fill + ';' : ''}${s.fc ? 'color:' + s.fc + ';' : ''}${bd}">${esc(c.t)}</td>`; }).join('')}</tr>`).join('')}</table>`;
+}
+function wrapText(ctx, text, maxW) {
+  const out = [];
+  String(text || '').split('\n').forEach(par => {
+    let line = '';
+    par.split(' ').forEach(word => {
+      const test = line ? line + ' ' + word : word;
+      if (ctx.measureText(test).width <= maxW) { line = test; return; }
+      if (line) out.push(line);
+      line = word;
+      while (ctx.measureText(line).width > maxW && line.length > 1) { let i = line.length; while (i > 1 && ctx.measureText(line.slice(0, i)).width > maxW) i--; out.push(line.slice(0, i)); line = line.slice(i); }
+    });
+    out.push(line);
+  });
+  return out;
+}
+function drawJpg(m) {
+  const S = 2, M = 20, PAD = 4, cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  const W = m.widths, xs = [0]; W.forEach(w => xs.push(xs[xs.length - 1] + w));
+  const lay = m.rows.map(r => {
+    const cells = r.cells.map((c, ci) => { c = { ...c, free: spill(r, ci) }; ctx.font = fontCss(c.s); const w = xs[c.x + c.cs] - xs[c.x]; const lh = Math.round(c.s.sz * 4 / 3 * 1.25);
+      return { ...c, w, lh, lines: !c.t ? [] : c.free ? [c.t] : wrapText(ctx, c.t, w - 2 * PAD) }; });
+    return { cells, h: Math.max(r.h, ...cells.map(c => c.lines.length * c.lh + 2 * PAD)) };
+  });
+  const tw = xs[xs.length - 1] + 2 * M, th = lay.reduce((a, r) => a + r.h, 0) + 2 * M;
+  cv.width = tw * S; cv.height = th * S; ctx.scale(S, S);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tw, th);
+  let y = M;
+  lay.forEach(r => { r.cells.forEach(c => { if (c.s.fill) { ctx.fillStyle = c.s.fill; ctx.fillRect(M + xs[c.x], y, c.w, r.h); } }); y += r.h; });
+  y = M;
+  lay.forEach(r => {
+    r.cells.forEach(c => {
+      const x = M + xs[c.x], s = c.s;
+      ctx.font = fontCss(s); ctx.fillStyle = s.fc || '#000'; const al = alignOf(s); ctx.textAlign = al;
+      const va = valignOf(s), bh = c.lines.length * c.lh;
+      let ty = (va === 'top' ? y + PAD : va === 'middle' ? y + (r.h - bh) / 2 : y + r.h - PAD - bh) + c.lh * 0.78;
+      ctx.save(); if (!c.free) { ctx.beginPath(); ctx.rect(x, y, c.w, r.h); ctx.clip(); }
+      c.lines.forEach(l => { ctx.fillText(l, al === 'center' ? x + c.w / 2 : al === 'right' ? x + c.w - PAD : x + PAD, ty); ty += c.lh; });
+      ctx.restore();
+      const seg = (k, x1, y1, x2, y2) => { const b = s.bd[k]; if (!b) return; ctx.strokeStyle = b[1]; ctx.lineWidth = BW[b[0]] || 1; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+      seg('t', x, y, x + c.w, y); seg('b', x, y + r.h, x + c.w, y + r.h); seg('l', x, y, x, y + r.h); seg('r', x + c.w, y, x + c.w, y + r.h);
+    });
+    y += r.h;
+  });
+  return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.95));
+}
+
+/* ---------- saving files ---------- */
+async function offer(filename, data) {
+  if (downloads) {
+    try { await downloads.save({ filename, data }); return; }
+    catch (e) { if (e && e.code === 'declined') return; if (e && e.code === 'host_unavailable') { note('This app cannot save files — open the page in a browser or on a computer to download.', 1); return; } if (!e || !['unavailable', 'not_granted', 'capability_disabled', 'capability_removed'].includes(e.code)) { note('Download failed: ' + ((e && e.message) || e), 1); return; } }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const fileBase = w => ('My timetable - ' + w.title.replace(/\(.*?\)/g, '').trim() + ' - Sec ' + st.core).replace(/[^A-Za-z0-9 ._-]/g, '').replace(/\s+/g, ' ').trim();
+
+/* ---------- main ---------- */
+function renderWeeks() {
+  $('#weeks').innerHTML = weeks.map(w => `<button class="wk ${w.id === st.wid ? 'on' : ''}" data-w="${esc(w.id)}" title="${esc(w.title)}">${esc((w.title.match(/week\s*\d+/i) || [w.title])[0])}${w.docId ? '' : '<span class="loc" title="Only on this device">LOCAL</span>'}</button>`).join('');
+  const S = { connecting: 'Connecting to shared weeks…', live: canShare ? 'Uploads go live for everyone' : 'Weeks update for everyone', off: '', slow: 'Shared weeks not reachable — check your connection' };
+  $('#sync').textContent = S[sync] || ''; $('#sync').className = 'sync ' + sync;
+  const w = cur(); $('#cohort').textContent = w ? (w.cohort ? w.cohort + ' · ' : '') + w.title : 'Your sections, your electives, your week';
+}
+$('#weeks').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return; st.wid = b.dataset.w; save(); render(); });
+
+function renderMain() {
+  const v = $('#view'), w = cur();
+  const m = msgs.map(x => `<div class="msg ${x.err ? 'err' : ''}">${esc(x.t)}</div>`).join('');
+  if (!w) {
+    v.innerHTML = m + (sync === 'connecting' ? `<div class="empty"><b>Fetching this term's weeks…</b>One moment.</div>`
+      : `<div class="empty"><b>No weeks yet</b><p>${canShare ? 'Upload the college\'s .xlsx and it goes live for everyone using this page.' : 'Shared weeks appear here once they are added. You can also upload the college\'s .xlsx to use it on this device.'}</p><label class="btn hi" for="file">Choose file</label></div>`);
+    return;
+  }
+  const picked = Object.keys(st.el).length;
+  let body, sub;
+  if (st.view === 'sheet') { body = `<div class="sheetwrap">${sheetHtml(TT.sheetModel(w, all, sel()))}</div>`; sub = 'The college\'s layout with only your classes — this is what the downloads look like.'; }
+  else { const r = weekBody(w); body = r.html; sub = `${r.n} classes for Section ${st.core}${picked ? ' + ' + picked + ' elective' + (picked > 1 ? 's' : '') : ' — pick your electives on the left'}.`; }
+  const unmatched = Object.values(w.courses).filter(c => !c.inLegend && !c.absent).map(c => c.code);
+  const evs = []; w.days.forEach(d => d.rows.forEach(ri => w.dayRows[ri].cells.forEach((c, i) => c.lines.forEach(l => { if (!l.tokens.length && l.ev) evs.push(`${d.short} ${w.slots[i]}: ${l.text}`); }))));
+  const ntok = w.dayRows.reduce((a, r) => a + r.cells.reduce((b, c) => b + c.lines.reduce((x, l) => x + l.tokens.length, 0), 0), 0);
+  v.innerHTML = m + `<div class="top"><div><h1>${esc(w.title)}</h1><p>${esc(sub)}</p></div>
+    <div class="acts"><div class="tabs" role="tablist"><button data-v="mine" class="${st.view !== 'sheet' ? 'on' : ''}" role="tab" aria-selected="${st.view !== 'sheet'}">My week</button><button data-v="sheet" class="${st.view === 'sheet' ? 'on' : ''}" role="tab" aria-selected="${st.view === 'sheet'}">Original format</button></div>
+    <button class="btn ink" id="dlj"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>JPG</button>
+    <button class="btn" id="dlx">Excel</button></div></div>
+    ${body}
+    <details><summary>Reading notes · ${ntok} class slots read${evs.length ? ' · ' + evs.length + ' notices' : ''}${unmatched.length ? ' · ' + unmatched.length + ' unknown codes' : ''}</summary><ul>
+      ${unmatched.length ? `<li>Codes not in the course list (shown as written): ${unmatched.map(esc).join(', ')}</li>` : ''}
+      ${evs.map(e => `<li>Notice: ${esc(e)}</li>`).join('')}
+      <li>Lines starting “Sec A/B/C” in a notice are shown only to that core section.</li>
+      <li>Source: ${esc(w.docId ? 'shared with everyone' + (w.uploadedAt ? ', uploaded ' + new Date(w.uploadedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') : 'only on this device (' + w.fname + ')')} — sheet “${esc(w.sheet)}”</li>
+      ${!w.docId ? `<li><button class="btn" id="rm" style="min-height:36px;margin-top:6px">${w.docId ? 'Remove this week for everyone' : 'Remove from this device'}</button></li>` : ''}</ul></details>`;
+  v.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { st.view = b.dataset.v; save(); renderMain(); });
+  $('#dlj').onclick = async () => { const blob = await drawJpg(TT.sheetModel(w, all, sel())); offer(fileBase(w) + '.jpg', blob); };
+  $('#dlx').onclick = async () => {
+    try { const out = await TT.exportXlsx(ExcelJS, b64ToBuf(w.b64), w, all, sel()); offer(fileBase(w) + '.xlsx', new Blob([out])); }
+    catch (e) { note('Could not build the Excel file: ' + e.message, 1); }
+  };
+  const rm = $('#rm');
+  if (rm) rm.onclick = async () => {
+    if (!rm.dataset.sure) { rm.dataset.sure = 1; rm.textContent = w.docId ? 'Click again — removes it for everyone' : 'Click again to remove'; return; }
+    { st.files = st.files.filter(f => f.b64 !== w.b64); st.wid = null; save(); await readAll(); render(); }
+  };
+}
+const render = () => { renderWeeks(); renderSide(); renderMain(); };
+
+async function addFiles(files) {
+  msgs = [];
+  if (typeof ExcelJS === 'undefined') { note('The spreadsheet reader has not loaded — check your connection and reload.', 1); return; }
+  let added = null;
+  for (const f of files) {
+    if (!/\.xls[xm]$/i.test(f.name)) { msgs.push({ t: f.name + ': please upload the .xlsx file the college sends.', err: 1 }); continue; }
+    try {
+      const buf = await f.arrayBuffer(), wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf.slice(0));
+      const ws = TT.parseWorkbook(wb, f.name);
+      if (!ws.length) { msgs.push({ t: f.name + ': no row of time slots (like 9.00-10.15) was found, so nothing was read.', err: 1 }); continue; }
+      const b64 = bufToB64(buf);
+      added = ws[ws.length - 1].id;
+      if (canShare) {
+        if (b64.length > 240000) { msgs.push({ t: f.name + ' is too large to share (over about 180 KB). Saved on this device only.', err: 1 }); }
+        else {
+          const docId = ('w-' + (ws[0].start || TT.keyOf(ws[0].title).slice(0, 60))).replace(/[^A-Za-z0-9_-]/g, '');
+          try {
+            await sbPut(docId, { name: f.name, b64, title: ws.map(w => w.title).join(' + '), uploadedAt: new Date().toISOString() });
+            st.files = st.files.filter(x => x.name !== f.name);
+            msgs.push({ t: `${ws.map(w => w.title).join(', ')} is live for everyone using this page.` });
+            continue;
+          } catch (e) { msgs.push({ t: 'Could not share ' + f.name + ' (' + ((e && e.message) || e) + '). Saved on this device only.', err: 1 }); }
+        }
+      }
+      st.files = st.files.filter(x => x.name !== f.name).concat({ name: f.name, b64 });
+      if (!canShare) msgs.push({ t: `Added ${ws.map(w => w.title).join(', ')} on this device only.` });
+    } catch (e) { msgs.push({ t: f.name + ': ' + e.message, err: 1 }); }
+  }
+  if (canShare) await refresh();
+  await readAll(); if (added) st.wid = added; save(); render();
+}
+$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag'); if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => weeks.length && render());
+new MutationObserver(() => weeks.length && render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function loadLib(srcs) {
+  return new Promise((res, rej) => { const next = i => { if (i >= srcs.length) return rej(); const s = document.createElement('script'); s.src = srcs[i]; s.onload = res; s.onerror = () => { s.remove(); next(i + 1); }; document.head.appendChild(s); }; next(0); });
+}
+loadLib(['exceljs.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'])
+  .then(async () => { await readAll(); render(); connect(); })
+  .catch(() => { $('#view').innerHTML = '<div class="msg err">The spreadsheet reader could not load — check your internet connection and reload the page.</div>'; });
+const CFG = Object.assign({ repo: '', folder: 'weeks', supabaseUrl: '', supabaseKey: '' }, window.TT_CONFIG || {});
+const sbOn = () => !!(CFG.supabaseUrl && CFG.supabaseKey);
+const sbH = () => (/^sb_/.test(CFG.supabaseKey) ? { apikey: CFG.supabaseKey, 'Content-Type': 'application/json' } : { apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json' });
+async function sbPut(id, rec) {
+  const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/rest/v1/weeks', { method: 'POST', headers: { ...sbH(), Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ id, name: rec.name, b64: rec.b64, title: rec.title, uploaded_at: rec.uploadedAt }) });
+  if (!r.ok) throw new Error('server said ' + r.status);
+}
+function repoName() {
+  const h = location.hostname;
+  if (/\.github\.io$/i.test(h)) { const p = location.pathname.split('/').filter(Boolean)[0]; if (p) return h.split('.')[0] + '/' + p; }
+  return CFG.repo;
+}
+const repoCache = new Map();
+async function fromRepo() {
+  const repo = repoName(); if (!repo) return [];
+  const r = await fetch('https://api.github.com/repos/' + repo + '/contents/' + CFG.folder, { headers: { Accept: 'application/vnd.github+json' } });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error('GitHub said ' + r.status);
+  const list = (await r.json()).filter(f => f.type === 'file' && /\.xls[xm]$/i.test(f.name));
+  const out = [];
+  for (const f of list) {
+    if (!repoCache.has(f.sha)) { const b = await fetch(f.download_url); if (!b.ok) continue; repoCache.set(f.sha, bufToB64(await b.arrayBuffer())); }
+    out.push({ docId: 'gh-' + f.sha, name: f.name, b64: repoCache.get(f.sha), uploadedAt: '' });
+  }
+  return out;
+}
+async function fromSupabase() {
+  if (!sbOn()) return [];
+  const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/rest/v1/weeks?select=id,name,b64,uploaded_at&order=uploaded_at.asc', { headers: sbH() });
+  if (!r.ok) throw new Error('upload store said ' + r.status);
+  return (await r.json()).filter(x => typeof x.b64 === 'string').map(x => ({ docId: 'sb-' + x.id, name: String(x.name || x.id), b64: x.b64, uploadedAt: String(x.uploaded_at || '') }));
+}
+async function refresh() {
+  const res = await Promise.allSettled([fromRepo(), fromSupabase()]);
+  const next = [];
+  res.forEach((x, i) => { if (x.status === 'fulfilled') next.push(...x.value); else msgs.push({ t: (i ? 'Uploaded weeks' : 'Weeks folder') + ' could not be loaded (' + x.reason.message + ').', err: 1 }); });
+  sync = res.every(x => x.status === 'rejected') ? 'slow' : 'live';
+  const sig = next.map(f => f.docId + f.uploadedAt).join('|');
+  if (sig !== refresh.sig || !weeks.length) { refresh.sig = sig; shared = next; await readAll(); }
+  render();
+}
+async function connect() {
+  canShare = sbOn();
+  await refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
+}
+</script>
+</body>
+</html>
